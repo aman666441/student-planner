@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Student Planner</title>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f2f5fa;--surface:#fff;--ink:#16213a;--muted:#5d6985;--line:#dde3ee;--accent:#2f5bea;--accent-ink:#fff;--good:#14865a;--bad:#c93c3c;--warn:#b7791f;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#10151f;--surface:#1a2231;--ink:#eaf0fb;--muted:#9aa7c2;--line:#2b3649;--accent:#6f93ff;--accent-ink:#0b1020;--good:#4cc38a;--bad:#ff7b7b;--warn:#e8b45a;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#10151f;--surface:#1a2231;--ink:#eaf0fb;--muted:#9aa7c2;--line:#2b3649;--accent:#6f93ff;--accent-ink:#0b1020;--good:#4cc38a;--bad:#ff7b7b;--warn:#e8b45a;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Outfit,system-ui,sans-serif}
+.wrap{max-width:640px;margin:0 auto;padding:16px 16px 96px}
+h1{font-size:1.6rem;margin:8px 0 2px}
+.sub{color:var(--muted);margin:0 0 16px}
+nav{position:fixed;left:0;right:0;bottom:0;background:var(--surface);border-top:1px solid var(--line);display:flex;padding-bottom:env(safe-area-inset-bottom,0px);z-index:5}
+nav button{flex:1;border:0;background:none;color:var(--muted);padding:12px 4px;font:inherit;font-size:.85rem;cursor:pointer}
+nav button[aria-selected="true"]{color:var(--accent);font-weight:700;box-shadow:inset 0 3px 0 var(--accent)}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:10px}
+.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.grow{flex:1;min-width:0}
+.add{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
+input,select{font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:9px 10px;min-width:0}
+.add input[type=text]{flex:1 1 160px}
+button.b{font:inherit;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:8px;padding:8px 12px;cursor:pointer}
+button.p{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:700}
+button.x{border:0;background:none;color:var(--muted);cursor:pointer;font-size:1.1rem}
+.dots{display:flex;gap:5px;margin-top:6px}
+.dot{width:22px;height:22px;border-radius:6px;border:1px solid var(--line);font-size:.65rem;display:grid;place-items:center;color:var(--muted)}
+.dot.on{background:var(--good);border-color:var(--good);color:#fff}
+.chk{width:26px;height:26px;border-radius:50%;border:2px solid var(--accent);background:none;cursor:pointer;color:var(--accent-ink);font-size:.9rem;flex:none}
+.chk.on{background:var(--good);border-color:var(--good)}
+.done{text-decoration:line-through;color:var(--muted)}
+.days{display:flex;gap:6px;overflow-x:auto;margin-bottom:12px}
+.days button{flex:none}
+.days button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.time{font-weight:700;min-width:96px}
+.muted{color:var(--muted);font-size:.9rem}
+.bar{height:8px;background:var(--line);border-radius:4px;overflow:hidden;margin:8px 0}
+.bar i{display:block;height:100%}
+.pct{font-size:1.5rem;font-weight:700}
+.empty{color:var(--muted);text-align:center;padding:24px 8px}
+#toast{position:fixed;left:12px;right:12px;top:calc(12px + env(safe-area-inset-top,0px));max-width:600px;margin:auto;background:var(--ink);color:var(--bg);padding:12px 14px;border-radius:10px;z-index:9;display:none}
+.over{color:var(--bad)}
+input[type=file]{max-width:100%;font-size:.9rem;border-style:dashed}
+.pv{border-top:1px solid var(--line);margin-top:10px;padding-top:8px}
+.pv div.l{padding:4px 0}
+</style>
+</head>
+<body>
+<div id="toast" role="alert"></div>
+<div class="wrap">
+  <h1 id="title">Student Planner</h1>
+  <p class="sub" id="sub"></p>
+  <div id="view"></div>
+</div>
+<nav id="nav" role="tablist">
+  <button role="tab" data-t="habits">Habits</button>
+  <button role="tab" data-t="time">Timetable</button>
+  <button role="tab" data-t="tasks">Tasks</button>
+  <button role="tab" data-t="att">Attendance</button>
+</nav>
+<script>
+const DAYS=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+const $=s=>document.querySelector(s);
+const uid=()=>Math.random().toString(36).slice(2,9);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const dkey=d=>{const z=new Date(d);return z.getFullYear()+'-'+String(z.getMonth()+1).padStart(2,'0')+'-'+String(z.getDate()).padStart(2,'0')};
+const today=()=>dkey(new Date());
+let S={habits:[],classes:[],tasks:[],subjects:[],target:75,fired:{}};
+try{const r=localStorage.getItem('planner-v1');if(r)S=Object.assign(S,JSON.parse(r))}catch(e){}
+const save=()=>{try{localStorage.setItem('planner-v1',JSON.stringify(S))}catch(e){}};
+let tab='habits',selDay=new Date().getDay();
+
+function toast(msg){const t=$('#toast');t.textContent=msg;t.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display='none',6000);
+ try{const a=new (window.AudioContext||window.webkitAudioContext)(),o=a.createOscillator();o.connect(a.destination);o.frequency.value=880;o.start();o.stop(a.currentTime+.25)}catch(e){}}
+function notify(title,body){toast(title+': '+body);
+ try{if('Notification' in window&&Notification.permission==='granted')new Notification(title,{body})}catch(e){}}
+function ask(){try{if('Notification' in window&&Notification.permission==='default')Notification.requestPermission().then(render)}catch(e){}}
+
+function streak(h){let n=0,d=new Date();if(!h.done[dkey(d)])d.setDate(d.getDate()-1);
+ while(h.done[dkey(d)]){n++;d.setDate(d.getDate()-1)}return n}
+function week(h){const out=[];for(let i=6;i>=0;i--){const d=new Date();d.setDate(d.getDate()-i);out.push([DAYS[d.getDay()][0],!!h.done[dkey(d)]])}return out}
+const fmt=t=>{if(!t)return'';let[h,m]=t.split(':').map(Number);return(h%12||12)+':'+String(m).padStart(2,'0')+(h<12?' AM':' PM')};
+
+function habitsView(){
+ const k=today();
+ return `<div class="add"><input type="text" id="hn" placeholder="New habit, e.g. Read 20 minutes" aria-label="Habit name"><button class="b p" data-a="addHabit">Add habit</button></div>`+
+ (S.habits.length?S.habits.map(h=>`<div class="card"><div class="row"><button class="chk ${h.done[k]?'on':''}" data-a="toggleHabit" data-id="${h.id}" aria-label="Mark done today">${h.done[k]?'✓':''}</button><div class="grow"><b>${esc(h.name)}</b><div class="muted">${streak(h)}-day streak</div></div><button class="x" data-a="delHabit" data-id="${h.id}" aria-label="Delete habit">✕</button></div><div class="dots">${week(h).map(([l,on])=>`<span class="dot ${on?'on':''}">${l}</span>`).join('')}</div></div>`).join(''):'<div class="empty">No habits yet. Add one above and tick it off each day.</div>');
+}
+function timeView(){
+ const list=S.classes.filter(c=>c.day==selDay).sort((a,b)=>a.start.localeCompare(b.start));
+ return impCard('t')+`<div class="days">${DAYS.map((d,i)=>`<button class="b" data-a="day" data-i="${i}" aria-pressed="${i==selDay}">${d}</button>`).join('')}</div>
+ <div class="add"><input type="text" id="cs" placeholder="Subject or class" aria-label="Subject"><input type="time" id="ct1" aria-label="Start time"><input type="time" id="ct2" aria-label="End time"><button class="b p" data-a="addClass">Add to ${DAYS[selDay]}</button></div>`+
+ (list.length?list.map(c=>`<div class="card row"><div class="time">${fmt(c.start)}${c.end?' – '+fmt(c.end):''}</div><div class="grow"><b>${esc(c.subject)}</b></div><button class="x" data-a="delClass" data-id="${c.id}" aria-label="Delete class">✕</button></div>`).join(''):`<div class="empty">No classes on ${DAYS[selDay]}. Add one above. You get a reminder 5 minutes before it starts.</div>`);
+}
+function tasksView(){
+ const now=today()+' '+new Date().toTimeString().slice(0,5);
+ const list=[...S.tasks].sort((a,b)=>(a.done-b.done)||((a.date+a.time).localeCompare(b.date+b.time)));
+ const perm=('Notification' in window)?Notification.permission:'unsupported';
+ return `<div class="card muted">${perm==='granted'?'Phone/desktop alerts are on. Keep this page open to get reminders.':perm==='denied'?'Browser alerts are blocked. You will still see an in-app alert and hear a beep while this page is open.':perm==='default'?'<button class="b p" data-a="perm">Turn on alerts</button> Keep this page open to get reminders.':'Alerts are not supported here. You will see an in-app alert while this page is open.'}</div>
+ <div class="add"><input type="text" id="tt" placeholder="Task, e.g. Submit physics assignment" aria-label="Task"><input type="date" id="td" value="${today()}" aria-label="Date"><input type="time" id="tm" aria-label="Time"><button class="b p" data-a="addTask">Add task</button></div>`+
+ (list.length?list.map(t=>{const late=!t.done&&t.date&&(t.date+' '+(t.time||'23:59'))<now;return `<div class="card row"><button class="chk ${t.done?'on':''}" data-a="toggleTask" data-id="${t.id}" aria-label="Mark done">${t.done?'✓':''}</button><div class="grow"><div class="${t.done?'done':''}"><b>${esc(t.title)}</b></div><div class="muted ${late?'over':''}">${t.date||''} ${fmt(t.time)}${late?' · overdue':''}</div></div><button class="x" data-a="delTask" data-id="${t.id}" aria-label="Delete task">✕</button></div>`}).join(''):'<div class="empty">No tasks yet. Pick a date and time and you will be reminded.</div>');
+}
+function attView(){
+ const tot=S.subjects.reduce((a,s)=>a+s.tot,0),att=S.subjects.reduce((a,s)=>a+s.att,0);
+ const overall=tot?Math.round(att/tot*1000)/10:null;
+ const advice=window.advice=s=>{if(!s.tot)return'Mark your first class.';const p=s.att/s.tot*100,T=S.target;
+  if(p>=T){const k=Math.floor(s.att*100/T-s.tot+1e-9);return k>0?`You can miss ${k} more class${k>1?'es':''} and stay at ${T}%.`:`Right at ${T}%. Do not miss the next class.`}
+  const n=Math.ceil((T*s.tot-100*s.att)/(100-T));return `Attend the next ${n} class${n>1?'es':''} in a row to reach ${T}%.`};
+ return impCard('a',advice)+`<div class="card row"><div class="grow"><div class="muted">Overall attendance</div><div class="pct">${overall===null?'–':overall+'%'}</div></div><label class="muted">Target % <input type="number" id="tg" min="1" max="99" value="${S.target}" style="width:70px"></label></div>
+ <div class="add"><input type="text" id="sn" placeholder="Subject name" aria-label="Subject name"><button class="b p" data-a="addSub">Add subject</button></div>`+
+ (S.subjects.length?S.subjects.map(s=>{const p=s.tot?Math.round(s.att/s.tot*1000)/10:0,ok=p>=S.target;return `<div class="card"><div class="row"><div class="grow"><b>${esc(s.name)}</b><div class="muted">${s.att} attended of ${s.tot} classes</div></div><div class="pct" style="color:${s.tot?(ok?'var(--good)':'var(--bad)'):'var(--muted)'}">${s.tot?p+'%':'–'}</div><button class="x" data-a="delSub" data-id="${s.id}" aria-label="Delete subject">✕</button></div><div class="bar"><i style="width:${Math.min(p,100)}%;background:${ok?'var(--good)':'var(--bad)'}"></i></div><div class="muted">${advice(s)}</div><div class="row" style="margin-top:8px"><button class="b" data-a="pres" data-id="${s.id}">Present</button><button class="b" data-a="abs" data-id="${s.id}">Absent</button><button class="b" data-a="undo" data-id="${s.id}">Undo</button></div></div>`}).join(''):'<div class="empty">Add your subjects, then tap Present or Absent after each class.</div>');
+}
+function render(){
+ const T={habits:['Daily habits','Tick off today’s habits and keep your streak going.'],time:['Timetable','Your weekly school or college schedule.'],tasks:['Tasks & reminders','Set a time and get notified.'],att:['Attendance','Track every subject and see how many classes you can miss.']}[tab];
+ $('#title').textContent=T[0];$('#sub').textContent=T[1];
+ $('#view').innerHTML={habits:habitsView,time:timeView,tasks:tasksView,att:attView}[tab]();
+ document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-selected',b.dataset.t===tab));
+}
+const find=(arr,id)=>arr.find(x=>x.id===id);
+const act={
+ addHabit(){const v=$('#hn').value.trim();if(v)S.habits.push({id:uid(),name:v,done:{}})},
+ toggleHabit(id){const h=find(S.habits,id),k=today();h.done[k]?delete h.done[k]:h.done[k]=true},
+ delHabit(id){S.habits=S.habits.filter(x=>x.id!==id)},
+ day(_,el){selDay=+el.dataset.i},
+ addClass(){const s=$('#cs').value.trim(),a=$('#ct1').value;if(s&&a)S.classes.push({id:uid(),subject:s,day:selDay,start:a,end:$('#ct2').value});else toast('Enter a subject and a start time.')},
+ delClass(id){S.classes=S.classes.filter(x=>x.id!==id)},
+ addTask(){const t=$('#tt').value.trim();if(!t)return toast('Enter a task name.');S.tasks.push({id:uid(),title:t,date:$('#td').value,time:$('#tm').value,done:false});ask()},
+ toggleTask(id){const t=find(S.tasks,id);t.done=!t.done},
+ delTask(id){S.tasks=S.tasks.filter(x=>x.id!==id)},
+ perm(){ask()},
+ addSub(){const v=$('#sn').value.trim();if(v)S.subjects.push({id:uid(),name:v,att:0,tot:0,log:[]})},
+ delSub(id){S.subjects=S.subjects.filter(x=>x.id!==id)},
+ pres(id){const s=find(S.subjects,id);s.att++;s.tot++;(s.log=s.log||[]).push(1)},
+ abs(id){const s=find(S.subjects,id);s.tot++;(s.log=s.log||[]).push(0)},
+ undo(id){const s=find(S.subjects,id);const l=(s.log||[]).pop();if(l===undefined)return;s.tot--;if(l)s.att--},
+ applyT(){const it=(imp.t&&imp.t.items)||[];it.forEach(c=>{if(!S.classes.some(x=>x.day==c.day&&x.start===c.start&&x.subject.toLowerCase()===c.subject.toLowerCase()))S.classes.push({id:uid(),subject:c.subject,day:c.day,start:c.start,end:c.end})});imp.t=null;toast('Timetable updated with '+it.length+' classes.')},
+ applyA(){const it=(imp.a&&imp.a.items)||[];it.forEach(r=>{const s=S.subjects.find(x=>x.name.toLowerCase()===r.name.toLowerCase());if(s){s.att=r.attended;s.tot=r.total;s.log=[]}else S.subjects.push({id:uid(),name:r.name,att:r.attended,tot:r.total,log:[]})});imp.a=null;toast('Attendance updated for '+it.length+' subjects.')},
+ dismiss(id){imp[id]=null}
+};
+document.addEventListener('click',e=>{
+ const n=e.target.closest('nav button');if(n){tab=n.dataset.t;render();return}
+ const el=e.target.closest('[data-a]');if(!el)return;
+ act[el.dataset.a]&&act[el.dataset.a](el.dataset.id,el);save();render();
+});
+document.addEventListener('change',e=>{if(e.target.id==='tg'){const v=Math.min(99,Math.max(1,+e.target.value||75));S.target=v;save();render()}});
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('.add input')){const b=e.target.closest('.add').querySelector('button');b&&b.click()}});
+
+let imp={t:null,a:null};
+function impCard(k,advice){
+ const st=imp[k]||{},isT=k==='t';
+ let h=`<div class="card"><b>${isT?'Import timetable from a photo':'Import attendance from a photo'}</b><div class="muted">${isT?'Upload a photo or screenshot of your timetable. Claude reads it and adds the classes for you.':'Upload a photo of your attendance sheet. Claude reads it, calculates your percentage and tells you how many classes you can skip.'}</div><div class="row" style="margin-top:8px"><input type="file" id="${isT?'fileT':'fileA'}" accept="image/*" aria-label="Choose image"></div>`;
+ if(st.busy)h+='<div class="muted" style="margin-top:8px">Reading your image. This can take up to a minute…</div>';
+ if(st.err)h+=`<div class="over" style="margin-top:8px">${esc(st.err)}</div>`;
+ if(st.items){
+  h+='<div class="pv"><b>Check what Claude found</b>';
+  if(!st.items.length)h+='<div class="muted">Nothing readable found. Try a clearer, well-lit photo.</div>';
+  else if(isT)h+=[...st.items].sort((a,b)=>(a.day-b.day)||a.start.localeCompare(b.start)).map(c=>`<div class="l">${DAYS[c.day]} · ${fmt(c.start)}${c.end?' – '+fmt(c.end):''} · ${esc(c.subject)}</div>`).join('');
+  else{const T=st.items.reduce((a,r)=>a+r.total,0),A=st.items.reduce((a,r)=>a+r.attended,0);
+   h+=st.items.map(r=>{const p=r.total?Math.round(r.attended/r.total*1000)/10:0;return `<div class="l"><b>${esc(r.name)}</b>: ${r.attended}/${r.total} = ${p}%<div class="muted">${advice({att:r.attended,tot:r.total})}</div></div>`}).join('')+`<div class="l"><b>Overall: ${T?Math.round(A/T*1000)/10:0}%</b></div>`}
+  h+=`<div class="row" style="margin-top:8px">${st.items.length?`<button class="b p" data-a="${isT?'applyT':'applyA'}">${isT?'Add to timetable':'Save attendance'}</button>`:''}<button class="b" data-a="dismiss" data-id="${k}">Discard</button></div></div>`;
+ }
+ return h+'</div>';
+}
+async function shrink(file){
+ const bmp=await createImageBitmap(file),sc=Math.min(1,1600/Math.max(bmp.width,bmp.height));
+ const c=document.createElement('canvas');c.width=Math.round(bmp.width*sc);c.height=Math.round(bmp.height*sc);
+ c.getContext('2d').drawImage(bmp,0,0,c.width,c.height);
+ return new Promise(r=>c.toBlob(r,'image/jpeg',.85));
+}
+const PT='This image is a school or college weekly timetable. Extract every class slot. Return ONLY JSON, no other text: {"classes":[{"subject":string,"day":number 0-6 where 0=Sunday 1=Monday ... 6=Saturday,"start":"HH:MM" in 24-hour time,"end":"HH:MM" in 24-hour time or ""}]}. Skip breaks and lunch. If times come from a header row, apply them to each period. If nothing is readable return {"classes":[]}.';
+const PA='This image is a student attendance sheet or record. For each subject work out classes attended and total classes held. Use totals printed on the sheet if present; otherwise count the marks (P or present vs A or absent). Return ONLY JSON, no other text: {"subjects":[{"name":string,"attended":number,"total":number}]}. Never guess numbers you cannot read; if nothing is readable return {"subjects":[]}.';
+const ERR={not_granted:'You declined to let this page use Claude. Allow it and try again.',rate_limited:'Too many requests. Wait a minute and try again.',images_unavailable:'Image reading is not available here.'};
+async function readImage(k,file){
+ imp[k]={busy:true};render();
+ try{
+  const sample=window.claude&&await window.claude.use('sample');
+  if(!sample)throw {code:'none',message:'Photo import works only when this page is opened from its Claude link.'};
+  const blob=await shrink(file);
+  const d=await sample.json(k==='t'?PT:PA,{images:[blob],modelTier:'default',cache:false});
+  if(k==='t'){
+   const items=((d&&d.classes)||[]).map(c=>({subject:String(c.subject||'').trim(),day:+c.day,start:String(c.start||''),end:String(c.end||'')})).filter(c=>c.subject&&c.day>=0&&c.day<=6&&/^\d{1,2}:\d{2}$/.test(c.start)).map(c=>({...c,start:c.start.padStart(5,'0'),end:/^\d{1,2}:\d{2}$/.test(c.end)?c.end.padStart(5,'0'):''}));
+   imp.t={items};
+  }else{
+   const items=((d&&d.subjects)||[]).map(r=>({name:String(r.name||'').trim(),attended:Math.max(0,Math.round(+r.attended)),total:Math.max(0,Math.round(+r.total))})).filter(r=>r.name&&r.total>0&&r.attended<=r.total);
+   imp.a={items};
+  }
+ }catch(e){imp[k]={err:ERR[e&&e.code]||(e&&e.code==='none'?e.message:'Could not read the image. Try a clearer, well-lit photo.')}}
+ render();
+}
+document.addEventListener('change',e=>{const f=e.target.files&&e.target.files[0];if(!f)return;if(e.target.id==='fileT')readImage('t',f);if(e.target.id==='fileA')readImage('a',f)});
+function check(){
+ const d=new Date(),k=today(),hm=d.toTimeString().slice(0,5);let ch=false;
+ S.tasks.forEach(t=>{if(!t.done&&!t.fired&&t.date&&t.time&&(t.date+' '+t.time)<=(k+' '+hm)&&(d-new Date(t.date+'T'+t.time))<36e5){t.fired=true;ch=true;notify('Task due',t.title+' ('+fmt(t.time)+')')}});
+ const soon=new Date(d.getTime()+3e5).toTimeString().slice(0,5);
+ S.classes.forEach(c=>{const key=k+c.id;if(c.day==d.getDay()&&c.start<=soon&&c.start>hm.slice(0,5)&&!S.fired[key]){S.fired[key]=1;ch=true;notify('Class soon',c.subject+' starts at '+fmt(c.start))}});
+ if(ch){save();render()}
+}
+setInterval(check,15000);check();render();
+</script>
+</body>
+</html>
